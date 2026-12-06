@@ -20,6 +20,19 @@ const IS_AUTHENTICATED_KEY = 'isAuthenticated';
 const USER_DATA_KEY = 'user_data';
 
 /**
+ * Persiste sessão de cliente no localStorage.
+ * Usado pelo loginCliente e pelo fluxo SSO (/sso callback).
+ */
+const persistClienteSession = (data: LoginResponse): void => {
+  localStorage.setItem(TOKEN_KEY, data.access_token);
+  localStorage.setItem(USER_TYPE_KEY, 'cliente');
+  localStorage.setItem(IS_AUTHENTICATED_KEY, 'true');
+  if (data.user) {
+    localStorage.setItem(USER_DATA_KEY, JSON.stringify(data.user));
+  }
+};
+
+/**
  * 🔐 Faz login de Usuário Master (Admin)
  */
 export const loginMaster = async (email: string, password: string): Promise<ApiResponse<LoginResponse>> => {
@@ -60,15 +73,8 @@ export const loginCliente = async (email: string, password: string): Promise<Api
       password,
     } as LoginCredentials);
 
-    // Salva o token e tipo no localStorage
-    localStorage.setItem(TOKEN_KEY, response.data.access_token);
-    localStorage.setItem(USER_TYPE_KEY, 'cliente');
-    localStorage.setItem(IS_AUTHENTICATED_KEY, 'true');
-    
-    // Salva os dados do usuário (incluindo id_empresa e empresas)
-    if (response.data.user) {
-      localStorage.setItem(USER_DATA_KEY, JSON.stringify(response.data.user));
-    }
+    // Salva sessão no localStorage
+    persistClienteSession(response.data);
 
     console.log('✅ Login Cliente realizado com sucesso');
     const userData: any = response.data.user;
@@ -224,4 +230,26 @@ export const getToken = (): string | null => {
  */
 export const getUserType = (): 'master' | 'cliente' | null => {
   return localStorage.getItem(USER_TYPE_KEY) as 'master' | 'cliente' | null;
+};
+
+/**
+ * 🔐 Troca um ticket SSO (vindo pelo redirect do InnoFiscal) por uma sessão de cliente.
+ */
+export const ssoExchange = async (ticket: string): Promise<ApiResponse<LoginResponse>> => {
+  try {
+    const response = await api.post<LoginResponse>('/sso/exchange', { ticket });
+    persistClienteSession(response.data);
+    console.log('✅ SSO exchange realizado com sucesso');
+    return {
+      success: true,
+      data: response.data,
+      message: 'Login SSO realizado com sucesso!',
+    };
+  } catch (error: any) {
+    console.error('❌ Erro no SSO exchange:', error.response?.data);
+    return {
+      success: false,
+      message: handleApiError(error),
+    };
+  }
 };

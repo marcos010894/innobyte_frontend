@@ -19,6 +19,8 @@ import Settings from './pages/Settings';
 import Profile from './pages/Profile';
 import Login from './pages/Login';
 import Register from './pages/Register';
+import SsoCallback from './pages/SsoCallback';
+import SsoToken from './pages/SsoToken';
 import PrivateRoute from './components/auth/PrivateRoute';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
@@ -43,6 +45,7 @@ function App() {
           {/* Rotas públicas */}
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/sso" element={<SsoCallback />} />
 
           {/* Rotas protegidas com layout */}
           <Route
@@ -70,6 +73,7 @@ function App() {
             <Route path="usuarios-adicionais/edit/:id" element={<UsuarioAdicionalForm />} />
             <Route path="history" element={<History />} />
             <Route path="settings" element={<Settings />} />
+            <Route path="sso-token" element={<SsoToken />} />
             <Route path="profile" element={<Profile />} />
           </Route>
 

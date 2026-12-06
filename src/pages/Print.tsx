@@ -15,6 +15,7 @@ import * as egestorService from '@/services/egestor.service';
 import * as omieService from '@/services/omie.service';
 import * as blingService from '@/services/bling.service';
 import * as odooService from '@/services/odoo.service';
+import { getProdutosInnofiscal, type InnofiscalProduto } from '@/services/innofiscal.service';
 import { toast } from 'react-toastify';
 import type { IntegracaoAPI } from '@/types/api.types';
 import { renderLabelToNativeCanvas } from '@/utils/canvasRenderer';
@@ -50,7 +51,12 @@ const Print: React.FC = () => {
   const [integracaoOmie, setIntegracaoOmie] = useState<IntegracaoAPI | null>(null);
   const [integracaoBling, setIntegracaoBling] = useState<IntegracaoAPI | null>(null);
   const [integracaoOdoo, setIntegracaoOdoo] = useState<IntegracaoAPI | null>(null);
-  const [fonteDesvios, setFonteDados] = useState<'manual' | 'egestor' | 'omie' | 'bling' | 'odoo' | 'ambos'>('manual');
+  const [fonteDesvios, setFonteDados] = useState<'manual' | 'egestor' | 'omie' | 'bling' | 'odoo' | 'innofiscal' | 'ambos'>('manual');
+  // InnoFiscal: diferente dos outros ERPs. Não vive em integracoes_api — a
+  // chave é populada automaticamente via SSO bidirecional (campo
+  // usuarios.innofiscal_api_key no backend). `temInnofiscal` reflete o flag
+  // tem_innofiscal_api_key do /auth/me. Enquanto false, nem mostramos o botão.
+  const [temInnofiscal, setTemInnofiscal] = useState(false);
   const [isLoadingProducts, setIsLoadingProducts] = useState(false);
   const [egestorPage, setEgestorPage] = useState(1);
   const [hasMoreProducts, setHasMoreProducts] = useState(true);
@@ -199,6 +205,7 @@ const Print: React.FC = () => {
             setIntegracaoOmie(om || null);
             setIntegracaoBling(bl || null);
             setIntegracaoOdoo(od || null);
+            setTemInnofiscal(!!user?.tem_innofiscal_api_key);
 
             // Define a fonte inicial e carrega produtos
             if ((om && eg) || (om && bl && bl.token) || (eg && bl && bl.token) || (od && (om || eg || bl))) {
@@ -216,6 +223,10 @@ const Print: React.FC = () => {
             } else if (od) {
               setFonteDados('odoo');
               await loadOdooProducts(od.id, 1);
+            } else if (user?.tem_innofiscal_api_key) {
+              // Fallback pra InnoFiscal quando é a única fonte ativada
+              setFonteDados('innofiscal');
+              await loadInnofiscalProducts();
             } else {
               setFonteDados('manual');
               loadMockProducts();
@@ -439,6 +450,63 @@ const Print: React.FC = () => {
     setSelectedProducts(new Set());
     setPrintQuantities({});
     await loadOdooProducts(integracaoOdoo.id, 1, false);
+  };
+
+  // --- InnoFiscal ---------------------------------------------------------
+  //
+  // Diferente dos outros ERPs: não tem config em `integracoes_api`. A chave
+  // é populada automaticamente via SSO. Chamada é direta no endpoint do
+  // próprio backend (`/api/innofiscal/produtos`), que proxyia pro InnoFiscal
+  // em nome do cliente.
+  const converterInnofiscalParaImpressao = (p: InnofiscalProduto): Product => ({
+    id: p.codigo || String(p.id),
+    name: p.nome,
+    code: p.codigo || String(p.id),
+    sku: p.codigo || '',
+    price: p.preco_venda || 0,
+    quantity: 0, // InnoFiscal não devolve estoque no payload de produtos
+    category: p.empresa_nome || 'InnoFiscal',
+    barcode: p.ean || '',
+    description: p.nome,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    source: 'innofiscal',
+  } as any);
+
+  const loadInnofiscalProducts = async (page: number = 1, append: boolean = false) => {
+    setIsLoadingProducts(true);
+    try {
+      const offset = (page - 1) * 50;
+      const response = await getProdutosInnofiscal({
+        busca: searchTerm || undefined,
+        limit: 50,
+        offset,
+      });
+      if (response.success && response.data) {
+        const converted = response.data.items.map(converterInnofiscalParaImpressao);
+        if (append) {
+          setProducts(prev => [...prev, ...converted]);
+        } else {
+          setProducts(converted as any);
+        }
+        setEgestorPage(page);
+        setHasMoreProducts(offset + response.data.items.length < response.data.total);
+      } else {
+        toast.error(response.message || 'Não foi possível carregar produtos do InnoFiscal.');
+      }
+    } catch (err) {
+      console.error('❌ Erro ao carregar produtos do InnoFiscal:', err);
+    } finally {
+      setIsLoadingProducts(false);
+    }
+  };
+
+  const refreshInnofiscalProducts = async () => {
+    if (!temInnofiscal) return;
+    setProducts([]);
+    setSelectedProducts(new Set());
+    setPrintQuantities({});
+    await loadInnofiscalProducts(1, false);
   };
 
   // Função para carregar de todas as fontes simultaneamente
@@ -2122,7 +2190,7 @@ const Print: React.FC = () => {
           {/* Coluna Esquerda: Lista de Produtos */}
           <div className="lg:col-span-2 space-y-6">
             {/* Seletor de Fonte de Dados */}
-            {(integracaoEgestor || integracaoOmie || integracaoBling || integracaoOdoo) && (
+            {(integracaoEgestor || integracaoOmie || integracaoBling || integracaoOdoo || temInnofiscal) && (
               <div className="bg-white rounded-lg shadow-sm p-4 border border-blue-100 flex flex-col sm:flex-row items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
                   <div className="p-2 bg-blue-50 rounded-lg text-blue-600">
@@ -2182,6 +2250,21 @@ const Print: React.FC = () => {
                       Odoo
                     </button>
                   )}
+                  {temInnofiscal && (
+                    <button
+                      onClick={() => {
+                        setFonteDados('innofiscal');
+                        refreshInnofiscalProducts();
+                      }}
+                      className={`flex-1 sm:flex-none px-4 py-2 rounded-lg text-sm font-bold transition-all ${
+                        fonteDesvios === 'innofiscal'
+                          ? 'bg-white text-cyan-600 shadow-sm'
+                          : 'text-gray-500 hover:text-gray-700'
+                      }`}
+                    >
+                      InnoFiscal
+                    </button>
+                  )}
                   {((integracaoEgestor && integracaoOmie) || (integracaoEgestor && integracaoBling) || (integracaoOmie && integracaoBling) || (integracaoOdoo && (integracaoEgestor || integracaoOmie || integracaoBling))) && (
                     <button
                       onClick={() => {
@@ -2214,8 +2297,8 @@ const Print: React.FC = () => {
                 </div>
                 <div className="flex gap-2">
                   <button
-                    onClick={fonteDesvios === 'ambos' ? refreshAllProducts : (fonteDesvios === 'omie' ? refreshOmieProducts : (fonteDesvios === 'bling' ? refreshBlingProducts : (fonteDesvios === 'odoo' ? refreshOdooProducts : refreshEgestorProducts)))}
-                    disabled={isLoadingProducts || (!integracaoEgestor && !integracaoOmie && !integracaoBling && !integracaoOdoo)}
+                    onClick={fonteDesvios === 'ambos' ? refreshAllProducts : (fonteDesvios === 'omie' ? refreshOmieProducts : (fonteDesvios === 'bling' ? refreshBlingProducts : (fonteDesvios === 'odoo' ? refreshOdooProducts : (fonteDesvios === 'innofiscal' ? refreshInnofiscalProducts : refreshEgestorProducts))))}
+                    disabled={isLoadingProducts || (!integracaoEgestor && !integracaoOmie && !integracaoBling && !integracaoOdoo && !temInnofiscal)}
                     className="px-4 py-2 bg-white/10 text-white border border-white/20 rounded-lg hover:bg-white/20 transition-colors font-medium disabled:opacity-50"
                   >
                     <i className={`fas fa-sync ${isLoadingProducts ? 'fa-spin' : ''} mr-2`}></i>

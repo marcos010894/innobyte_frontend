@@ -105,7 +105,7 @@ const OdooIntegration: React.FC = () => {
     try {
       const [catalogoRes, notaRes, movRes] = await Promise.all([
         odooService.getProdutos(selectedIntegracao.id, { pagina: 1 }),
-        odooService.getNotasFiscais(selectedIntegracao.id, { pagina: 1 }),
+        odooService.getNotasFiscais(selectedIntegracao.id, ({ pagina: 1 } as unknown) as string),
         odooService.getMovimentacoes(selectedIntegracao.id, { 
           data_inicial: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0], // Últimos 30 dias
           data_final: new Date().toISOString().split('T')[0]
@@ -400,7 +400,7 @@ const OdooIntegration: React.FC = () => {
                       </div>
                       <div>
                         <span className="text-gray-500">Data de Emissão:</span>
-                        <p className="font-medium text-gray-900">{ultimaNota.data_emissao}</p>
+                        <p className="font-medium text-gray-900">{(ultimaNota as any).data_emissao ?? ultimaNota.data}</p>
                       </div>
                       <div>
                         <span className="text-gray-500">Fornecedor:</span>
@@ -408,7 +408,7 @@ const OdooIntegration: React.FC = () => {
                       </div>
                       <div>
                         <span className="text-gray-500">Status:</span>
-                        <p className="font-medium text-gray-900">{ultimaNota.status}</p>
+                        <p className="font-medium text-gray-900">{(ultimaNota as any).status ?? '-'}</p>
                       </div>
                     </div>
                   </div>

@@ -86,6 +86,9 @@ export interface UserMe {
   tipo: 'master' | 'admin' | 'usuario' | 'cliente';
   ativo: boolean;
   licenca?: LicencaAuth; // Apenas para clientes
+  // Só vem pra tipo='cliente'. True quando o usuário já entrou via SSO do
+  // InnoFiscal — libera o botão "InnoFiscal" na impressão em lote.
+  tem_innofiscal_api_key?: boolean;
 }
 
 export interface ChangePasswordData {

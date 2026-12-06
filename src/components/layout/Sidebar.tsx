@@ -41,6 +41,13 @@ const Sidebar = ({ isOpen, onClose }: SidebarProps) => {
       ],
     },
     {
+      section: 'Integrações',
+      showOnlyForCliente: true,
+      items: [
+        { path: '/sso-token', icon: 'fa-key', label: 'Token SSO (InnoFiscal)' },
+      ],
+    },
+    {
       section: 'Configurações',
       items: [
         //{ path: '/settings', icon: 'fa-cog', label: 'Configurações' },
